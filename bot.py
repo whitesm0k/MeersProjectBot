@@ -1,4 +1,5 @@
 import logging
+import re
 import discord
 from discord.ext import commands
 from config import TOKEN, ROLE_UNVERIFIED_ID, ROLE_VERIFIED_ID, SPAM_LIMIT_PER_WINDOW, SPAM_WINDOW_SECONDS, OWNER_USER_IDS, OWNER_MENTION_TIMEOUT_SECONDS
@@ -96,11 +97,27 @@ async def on_message(message: discord.Message):
         member = message.author
         if isinstance(member, discord.Member) and not bot.spam_guard.is_exempt(member):
             try:
-                # Explicit user mentions only: replies, role pings and @everyone are not treated as owner mentions.
+                # Check explicit user-mention tokens, not role/everyone pings.
+                # A reply may automatically ping the message author; ignore exactly
+                # that one implicit reply mention, while still catching any extra ping.
                 protected_ids = set(OWNER_USER_IDS)
                 protected_ids.add(message.guild.owner_id)
-                mentioned_ids = {user.id for user in message.mentions}
-                targeted = protected_ids & mentioned_ids
+                explicit_mention_ids = [
+                    int(user_id)
+                    for user_id in re.findall(r'<@!?(\d+)>', message.content)
+                ]
+                if message.reference and message.reference.message_id:
+                    replied_message = message.reference.resolved
+                    if replied_message is None and message.reference.channel_id == message.channel.id:
+                        try:
+                            replied_message = await message.channel.fetch_message(message.reference.message_id)
+                        except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                            replied_message = None
+                    replied_author = getattr(replied_message, 'author', None)
+                    replied_author_id = getattr(replied_author, 'id', None)
+                    if replied_author_id in protected_ids and replied_author_id in explicit_mention_ids:
+                        explicit_mention_ids.remove(replied_author_id)
+                targeted = protected_ids & set(explicit_mention_ids)
                 if targeted:
                     reason = "Упоминание владельца сервера: " + ", ".join(str(i) for i in sorted(targeted))
                     timed_out = await apply_timeout(member, OWNER_MENTION_TIMEOUT_SECONDS, reason, bot)

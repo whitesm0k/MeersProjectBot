@@ -1,4 +1,5 @@
 import discord
+from pathlib import Path
 from discord import app_commands
 from discord.ext import commands
 from discord.ui import View, Button
@@ -10,67 +11,67 @@ from cogs.tickets import TicketControls
 STATUS_FILE = "vacancy_status.json"
 status = load_json(STATUS_FILE, {"Media": False, "Support": False})
 
-class VacancyChoice(Button):
-    def __init__(self, vacancy):
-        super().__init__(label=vacancy, style=discord.ButtonStyle.primary)
-        self.vacancy = vacancy
+async def create_vacancy_application(interaction, vacancy):
+    await interaction.response.defer(ephemeral=True, thinking=True)
+    guild, user = interaction.guild, interaction.user
+    category = discord.utils.get(guild.categories, name=VACANCY_CATEGORY_NAME)
+    if category is None:
+        category = await guild.create_category(VACANCY_CATEGORY_NAME)
+    number = 1 + sum(1 for c in category.text_channels if c.name.startswith("vac-"))
+    overwrites = {
+        guild.default_role: discord.PermissionOverwrite(view_channel=False),
+        user: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
+    }
+    for rid in (HR_ROLE_ID, ADMIN_ROLE_ID):
+        role = guild.get_role(rid) if rid else None
+        if role:
+            overwrites[role] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
+    channel = await category.create_text_channel(
+        name=f"vac-{number}", overwrites=overwrites,
+        topic=f"vacancy|owner={user.id}|type={vacancy}",
+        reason=f"Vacancy application by {user.id}"
+    )
+    if vacancy == "Media":
+        questions = "1. Сколько вам лет?\n2. Умеете ли монтировать?\n3. Сколько вы находитесь на проекте?\n4. Есть ли у вас наш ключ?"
+    else:
+        questions = ("1. Сколько вам лет?\n2. Умеете ли помогать игрокам в тикетах?\n"
+                     "3. Сколько вы находитесь на проекте?\n4. Есть ли у вас наш ключ?\n"
+                     "5. Знаете ли вы основу и решение проблем с читом?")
+    roles = [guild.get_role(x) for x in (HR_ROLE_ID, ADMIN_ROLE_ID) if x]
+    ping = " ".join(r.mention for r in roles if r) or "HR"
+    await channel.send(f"{ping} 🚨 **Новая заявка на вакансию!**")
+    embed = discord.Embed(
+        title="Ваша заявка создана!",
+        description=f"🎯 **Вакансия: {vacancy}**\n\n👋 Привет, {user.mention}!\n\n📝 **Ответьте на вопросы:**\n{questions}",
+        color=discord.Color.blurple()
+    )
+    embed.add_field(name="Автор", value=user.mention, inline=True)
+    embed.add_field(name="Статус", value="⏳ Ожидает заполнения", inline=True)
+    await channel.send(embed=embed, view=TicketControls())
+    await interaction.followup.send(f"✅ Канал заявки создан: {channel.mention}", ephemeral=True)
 
-    async def callback(self, interaction):
-        await interaction.response.defer(ephemeral=True, thinking=True)
-        guild, user = interaction.guild, interaction.user
-        category = discord.utils.get(guild.categories, name=VACANCY_CATEGORY_NAME)
-        if category is None:
-            category = await guild.create_category(VACANCY_CATEGORY_NAME)
-        number = 1 + sum(1 for c in category.text_channels if c.name.startswith("vac-"))
-        overwrites = {
-            guild.default_role: discord.PermissionOverwrite(view_channel=False),
-            user: discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
-        }
-        for rid in (HR_ROLE_ID, ADMIN_ROLE_ID):
-            role = guild.get_role(rid) if rid else None
-            if role:
-                overwrites[role] = discord.PermissionOverwrite(view_channel=True, send_messages=True, read_message_history=True)
-        channel = await category.create_text_channel(
-            name=f"vac-{number}", overwrites=overwrites,
-            topic=f"vacancy|owner={user.id}|type={self.vacancy}",
-            reason=f"Vacancy application by {user.id}"
-        )
-        if self.vacancy == "Media":
-            questions = "1. Сколько вам лет?\n2. Умеете ли монтировать?\n3. Сколько вы находитесь на проекте?\n4. Есть ли у вас наш ключ?"
-        else:
-            questions = ("1. Сколько вам лет?\n2. Умеете ли помогать игрокам в тикетах?\n"
-                         "3. Сколько вы находитесь на проекте?\n4. Есть ли у вас наш ключ?\n"
-                         "5. Знаете ли вы основу и решение проблем с читом?")
-        roles = [guild.get_role(x) for x in (HR_ROLE_ID, ADMIN_ROLE_ID) if x]
-        ping = " ".join(r.mention for r in roles if r) or "HR"
-        await channel.send(f"{ping} 🚨 **Новая заявка на вакансию!**")
-        embed = discord.Embed(
-            title="Ваша заявка создана!",
-            description=f"🎯 **Вакансия: {self.vacancy}**\n\n👋 Привет, {user.mention}!\n\n📝 **Ответьте на вопросы:**\n{questions}",
-            color=discord.Color.blurple()
-        )
-        embed.add_field(name="Автор", value=user.mention, inline=True)
-        embed.add_field(name="Статус", value="⏳ Ожидает заполнения", inline=True)
-        await channel.send(embed=embed, view=TicketControls())
-        await interaction.followup.send(f"✅ Канал заявки создан: {channel.mention}", ephemeral=True)
-
-class VacancyStart(Button):
+class VacancySelect(discord.ui.Select):
     def __init__(self):
-        super().__init__(label="💼 Подать заявку на вакансию", style=discord.ButtonStyle.primary, custom_id="vacancy:start")
+        options = []
+        for name in ("Media", "Support"):
+            opened = status.get(name, False)
+            options.append(discord.SelectOption(
+                label=name, value=name, emoji="🟢" if opened else "🔴",
+                description="Набор открыт — подать заявку" if opened else "Набор закрыт"))
+        super().__init__(placeholder="Выберите направление", min_values=1, max_values=1,
+                         options=options, custom_id="vacancy:direction_select")
 
     async def callback(self, interaction):
-        view = View(timeout=120)
-        for name in ("Media", "Support"):
-            if status.get(name, False):
-                view.add_item(VacancyChoice(name))
-            else:
-                view.add_item(Button(label=f"{name} (Набор закрыт)", style=discord.ButtonStyle.secondary, disabled=True))
-        await interaction.response.send_message("Выберите вакансию:", view=view, ephemeral=True)
+        vacancy = self.values[0]
+        if not status.get(vacancy, False):
+            return await interaction.response.send_message(
+                f"Набор на направление **{vacancy}** сейчас закрыт.", ephemeral=True)
+        await create_vacancy_application(interaction, vacancy)
 
 class VacancyPanelView(View):
     def __init__(self):
         super().__init__(timeout=None)
-        self.add_item(VacancyStart())
+        self.add_item(VacancySelect())
 
 class Vacancies(commands.Cog):
     def __init__(self, bot): self.bot = bot
@@ -140,7 +141,10 @@ class Vacancies(commands.Cog):
             inline=False
         )
         embed.set_footer(text="MeersProject • Набор в команду • Статусы указаны на момент публикации")
-        await interaction.channel.send(embed=embed, view=VacancyPanelView())
+        banner = Path(__file__).resolve().parents[1] / "assets" / "vacancies_banner.png"
+        embed.set_image(url="attachment://vacancies_banner.png")
+        await interaction.channel.send(embed=embed, view=VacancyPanelView(),
+                                       file=discord.File(banner, filename="vacancies_banner.png"))
         await interaction.response.send_message("✅ Панель вакансий опубликована.", ephemeral=True)
 
     @app_commands.command(name="openvacmed", description="Открыть набор Media")

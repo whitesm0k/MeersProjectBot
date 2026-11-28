@@ -2,6 +2,7 @@
 import asyncio
 import time
 import uuid
+from pathlib import Path
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
@@ -9,7 +10,7 @@ from services.permissions import is_admin
 from services.storage import load_json, save_json
 
 STATE_FILE = 'reviews_settings.json'
-PRODUCTS = ('MeersExternal',)
+PRODUCTS = ('Rust', 'Robrun')
 COOLDOWN = 86400
 
 
@@ -127,12 +128,13 @@ class ProductPicker(discord.ui.View):
         self.add_item(ProductSelect())
 
 
-class ReviewPanel(discord.ui.View):
+class ReviewPanelSelect(discord.ui.Select):
     def __init__(self):
-        super().__init__(timeout=None)
+        super().__init__(placeholder='Выберите действие', min_values=1, max_values=1,
+                         options=[discord.SelectOption(label='Оставить отзыв', value='review', emoji='⭐', description='Поделиться впечатлениями о продукте')],
+                         custom_id='meers:reviews:select')
 
-    @discord.ui.button(label='Оставить отзыв', emoji='⭐', style=discord.ButtonStyle.primary, custom_id='meers:reviews:open')
-    async def open_review(self, interaction, button):
+    async def callback(self, interaction):
         cfg = settings().get(str(interaction.guild_id), {})
         if not has_role(interaction.user, cfg.get('submit_role_ids', [])):
             return await interaction.response.send_message('Отправка отзывов недоступна для ваших ролей.', ephemeral=True)
@@ -140,6 +142,11 @@ class ReviewPanel(discord.ui.View):
         if seconds:
             return await interaction.response.send_message(cooldown_message(seconds), ephemeral=True)
         await interaction.response.send_message('**Выберите продукт**, о котором хотите оставить отзыв:', view=ProductPicker(), ephemeral=True)
+
+class ReviewPanel(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+        self.add_item(ReviewPanelSelect())
 
 
 class ModerationView(discord.ui.View):
@@ -255,7 +262,7 @@ class Reviews(commands.Cog):
             return await interaction.response.send_message('Сначала настройте /reviews_config.', ephemeral=True)
         embed = discord.Embed(title='✦ MEERS PROJECT  |  Отзывы о продуктах',
                               description='**Ваш опыт помогает другим сделать выбор.**\n\n'
-                                          '✨ **Продукт:** MeersExternal\n'
+                                          '✨ **Продукты:** Rust • Robrun\n'
                                           '⭐ **Оценка:** от 1 до 5 звёзд\n'
                                           '📝 **Отзыв:** поделитесь впечатлениями\n\n'
                                           '**Как это работает**\n'
@@ -264,8 +271,11 @@ class Reviews(commands.Cog):
                                           'Один отзыв в 24 часа • Публикуются только проверенные отзывы.',
                               color=0x8875F5)
         embed.set_footer(text='MEERS PROJECT • Product Reviews')
+        banner = Path(__file__).resolve().parents[1] / 'assets' / 'reviews_banner.png'
+        embed.set_image(url='attachment://reviews_banner.png')
         try:
-            await interaction.channel.send(embed=embed, view=ReviewPanel(), allowed_mentions=discord.AllowedMentions.none())
+            await interaction.channel.send(embed=embed, view=ReviewPanel(), file=discord.File(banner, filename='reviews_banner.png'),
+                                           allowed_mentions=discord.AllowedMentions.none())
         except discord.HTTPException:
             return await interaction.response.send_message('Не удалось опубликовать панель. Проверьте права бота.', ephemeral=True)
         await interaction.response.send_message('Панель отзывов опубликована.', ephemeral=True)

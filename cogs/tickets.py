@@ -1,4 +1,5 @@
 import discord
+from pathlib import Path
 from discord import app_commands
 from discord.ext import commands
 from discord.ui import View, Button
@@ -24,19 +25,29 @@ async def _notify_purchase(bot, user, channel, theme, product):
         except (discord.Forbidden, discord.HTTPException):
             pass
 
-SUBSCRIPTION_LOTS = {
-    "7 дней": "https://funpay.com/lots/offer?id=77983009",
-    "14 дней": "https://funpay.com/lots/offer?id=81805241",
-    "30 дней (выгодно)": "https://funpay.com/lots/offer?id=81805374",
-    "Lifetime": "https://funpay.com/lots/offer?id=81805500",
+SUBSCRIPTION_LOTS_BY_PRODUCT = {
+    "Rust": {
+        "7 дней": "https://funpay.com/lots/offer?id=77983009",
+        "14 дней": "https://funpay.com/lots/offer?id=81805241",
+        "30 дней (выгодно)": "https://funpay.com/lots/offer?id=81805374",
+        "Lifetime": "https://funpay.com/lots/offer?id=81805500",
+    },
+    "Robrun": {
+        "7 дней": "https://funpay.com/lots/offer?id=83498566",
+        "14 дней": "https://funpay.com/lots/offer?id=83498951",
+        "30 дней (выгодно)": "https://funpay.com/lots/offer?id=83499141",
+        "Lifetime": "https://funpay.com/lots/offer?id=83499243",
+    },
 }
 
 class SubscriptionSelect(discord.ui.Select):
-    def __init__(self):
+    def __init__(self, product):
+        self.product = product
+        lots = SUBSCRIPTION_LOTS_BY_PRODUCT.get(product, {})
         super().__init__(
             placeholder="Выберите срок подписки",
             custom_id="meers:subscription:select",
-            options=[discord.SelectOption(label=label, value=label, emoji="💎" if label.startswith("30") else "🛒", description="Выгодный вариант" if label.startswith("30") else "Получить ссылку на оплату") for label in SUBSCRIPTION_LOTS],
+            options=[discord.SelectOption(label=label, value=label, emoji="💎" if label.startswith("30") else "🛒", description="Выгодный вариант" if label.startswith("30") else "Получить ссылку на оплату") for label in lots],
         )
 
     async def callback(self, interaction: discord.Interaction):
@@ -45,8 +56,15 @@ class SubscriptionSelect(discord.ui.Select):
             return await interaction.response.send_message("Выбирать подписку может только автор тикета.", ephemeral=True)
         if _topic_value(interaction.channel.topic, "theme") != "Покупка":
             return await interaction.response.send_message("Это не тикет покупки.", ephemeral=True)
+        product = _topic_value(interaction.channel.topic, "product")
+        product = "Robrun" if product and product.casefold() == "robrun" else product
+        lots = SUBSCRIPTION_LOTS_BY_PRODUCT.get(product)
+        if not lots:
+            return await interaction.response.send_message("Не удалось определить продукт тикета. Обратитесь в поддержку.", ephemeral=True)
         duration = self.values[0]
-        link = SUBSCRIPTION_LOTS[duration]
+        link = lots.get(duration)
+        if not link:
+            return await interaction.response.send_message("Для выбранного срока ссылка не найдена. Обратитесь в поддержку.", ephemeral=True)
         await interaction.response.defer(ephemeral=True)
         await interaction.channel.send(
             f"🛍️ {interaction.user.mention}, вы выбрали **{duration}**.\n"
@@ -57,9 +75,9 @@ class SubscriptionSelect(discord.ui.Select):
         await interaction.followup.send("Ссылка на выбранную подписку отправлена в тикет.", ephemeral=True)
 
 class SubscriptionView(View):
-    def __init__(self):
+    def __init__(self, product):
         super().__init__(timeout=None)
-        self.add_item(SubscriptionSelect())
+        self.add_item(SubscriptionSelect(product))
 
 class PartnershipModal(discord.ui.Modal, title="Заявка на сотрудничество"):
     project = discord.ui.TextInput(label="Название проекта / команды", max_length=100, placeholder="Название вашего проекта")
@@ -109,12 +127,13 @@ class PartnershipRulesView(View):
     async def accept(self, interaction: discord.Interaction, button: Button):
         await interaction.response.send_modal(PartnershipModal())
 
-class PartnershipPanelView(View):
+class PartnershipPanelSelect(discord.ui.Select):
     def __init__(self):
-        super().__init__(timeout=None)
+        super().__init__(placeholder="Выберите действие", min_values=1, max_values=1,
+            options=[discord.SelectOption(label="Подать заявку на сотрудничество", value="apply", emoji="🤝", description="Открыть форму заявки")],
+            custom_id="meers:partnership:select")
 
-    @discord.ui.button(label="🤝 Подать заявку на сотрудничество", style=discord.ButtonStyle.primary, custom_id="meers:partnership:start")
-    async def start(self, interaction: discord.Interaction, button: Button):
+    async def callback(self, interaction: discord.Interaction):
         embed = discord.Embed(title="📜 Правила сотрудничества MeersProject", color=0x8B5CF6,
             description=("**Перед подачей заявки внимательно прочитайте условия:**\n\n"
                 "1. Указывайте достоверные сведения о проекте и контакты.\n"
@@ -126,6 +145,11 @@ class PartnershipPanelView(View):
         if PARTNERSHIP_RULES_URL:
             embed.add_field(name="🔗 Полные правила", value=PARTNERSHIP_RULES_URL, inline=False)
         await interaction.response.send_message(embed=embed, view=PartnershipRulesView(), ephemeral=True)
+
+class PartnershipPanelView(View):
+    def __init__(self):
+        super().__init__(timeout=None)
+        self.add_item(PartnershipPanelSelect())
 
 class TicketControls(View):
     def __init__(self):
@@ -196,7 +220,7 @@ class ThemeButton(Button):
     async def callback(self, interaction):
         interaction.client.ticket_sessions[interaction.user.id] = {"theme": self.theme}
         view = View(timeout=120)
-        for product in ("MeersExternal", "MeersMacro", "Другое"):
+        for product in ("Rust", "Robrun"):
             view.add_item(ProductButton(product))
         await interaction.response.edit_message(
             content=f"Вы выбрали тему **{self.theme}**. Теперь выберите продукт:",
@@ -251,7 +275,7 @@ class ConfirmTicketButton(Button):
                 title="🛒 Выберите срок подписки",
                 description="Выберите подходящий срок в меню ниже. После выбора ссылка на нужный лот FunPay появится в этом тикете.\n\n⭐ **30 дней — выгодно!**",
                 color=0x8B5CF6,
-            ), view=SubscriptionView())
+            ), view=SubscriptionView(data["product"]))
             await _notify_purchase(interaction.client, user, channel, data["theme"], data["product"])
         interaction.client.ticket_sessions.pop(user.id, None)
         await interaction.response.edit_message(content=f"✅ Тикет создан: {channel.mention}", embed=None, view=None)
@@ -266,10 +290,28 @@ class StartTicketButton(Button):
             view.add_item(ThemeButton(theme))
         await interaction.response.send_message("Выберите тему обращения:", view=view, ephemeral=True)
 
+class TicketThemeSelect(discord.ui.Select):
+    def __init__(self):
+        super().__init__(placeholder="Выберите тему обращения", min_values=1, max_values=1,
+            options=[
+                discord.SelectOption(label="Вопрос", value="Вопрос", emoji="💬", description="Консультация по проекту и продуктам"),
+                discord.SelectOption(label="Проблема", value="Проблема", emoji="🛠️", description="Техническая помощь и неполадки"),
+                discord.SelectOption(label="Покупка", value="Покупка", emoji="🛒", description="Помощь с покупкой продукта"),
+            ], custom_id="support_ticket:theme_select")
+
+    async def callback(self, interaction: discord.Interaction):
+        theme = self.values[0]
+        interaction.client.ticket_sessions[interaction.user.id] = {"theme": theme}
+        view = View(timeout=120)
+        for product in ("Rust", "Robrun"):
+            view.add_item(ProductButton(product))
+        await interaction.response.send_message(
+            f"Вы выбрали тему **{theme}**. Теперь выберите продукт:", view=view, ephemeral=True)
+
 class TicketPanelView(View):
     def __init__(self):
         super().__init__(timeout=None)
-        self.add_item(StartTicketButton())
+        self.add_item(TicketThemeSelect())
 
 class Tickets(commands.Cog):
     def __init__(self, bot):
@@ -294,7 +336,10 @@ class Tickets(commands.Cog):
             color=0x8B5CF6,
         )
         embed.set_footer(text="MEERS PROJECT • Partnerships")
-        await interaction.channel.send(embed=embed, view=PartnershipPanelView())
+        banner = Path(__file__).resolve().parents[1] / "assets" / "partnership_banner.png"
+        embed.set_image(url="attachment://partnership_banner.png")
+        await interaction.channel.send(embed=embed, view=PartnershipPanelView(),
+                                       file=discord.File(banner, filename="partnership_banner.png"))
         await interaction.response.send_message("Панель сотрудничества опубликована.", ephemeral=True)
 
     @app_commands.command(name="setup_tickets", description="Опубликовать панель обычных тикетов")
@@ -346,7 +391,10 @@ class Tickets(commands.Cog):
             inline=False
         )
         embed.set_footer(text="MeersProject • Поддержка пользователей • Нажмите кнопку ниже")
-        await interaction.channel.send(embed=embed, view=TicketPanelView())
+        banner = Path(__file__).resolve().parents[1] / "assets" / "tickets_banner.png"
+        embed.set_image(url="attachment://tickets_banner.png")
+        await interaction.channel.send(embed=embed, view=TicketPanelView(),
+                                       file=discord.File(banner, filename="tickets_banner.png"))
         await interaction.response.send_message("✅ Панель тикетов опубликована.", ephemeral=True)
 
 async def setup(bot):
