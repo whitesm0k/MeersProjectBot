@@ -92,13 +92,13 @@ class Vacancies(commands.Cog):
         media_state = "🟢 Набор открыт" if media_open else "🔴 Набор закрыт"
         support_state = "🟢 Набор открыт" if support_open else "🔴 Набор закрыт"
         embed = discord.Embed(
-            title="💼  MEERSPROJECT  |  КАРЬЕРА В КОМАНДЕ",
+            title="MEERSPROJECT  |  КАРЬЕРА В КОМАНДЕ",
             description=(
                 "**Хотите стать частью команды MeersProject?**\n"
                 "Выберите подходящее направление и отправьте заявку на рассмотрение.\n\n"
                 "━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
             ),
-            color=0x2ECC71 if (media_open or support_open) else 0x5865F2
+            color=0x111318
         )
         embed.add_field(
             name="🎬  MEDIA  |  Контент и продвижение",

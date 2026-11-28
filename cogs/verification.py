@@ -1,4 +1,5 @@
 import discord
+from pathlib import Path
 from discord import app_commands
 from discord.ext import commands
 from discord.ui import View, Button
@@ -43,12 +44,15 @@ class Verification(commands.Cog):
         if not ROLE_VERIFIED_ID:
             return await interaction.response.send_message("Укажите ROLE_VERIFIED_ID в .env.", ephemeral=True)
         embed = discord.Embed(
-            title="🔒 Verification Required",
+            title="MEERSPROJECT  |  ВЕРИФИКАЦИЯ",
             description="На сервере установлена защита MeersProject Secure. Нажмите кнопку ниже, чтобы подтвердить личность.",
-            color=0x2F3136
+            color=0x111318
         )
         embed.set_footer(text="MeersProject Security System")
-        await interaction.channel.send(embed=embed, view=VerificationPanelView())
+        banner = Path(__file__).resolve().parents[1] / "assets" / "verification_banner.png"
+        embed.set_image(url="attachment://verification_banner.png")
+        await interaction.channel.send(embed=embed, view=VerificationPanelView(),
+                                       file=discord.File(banner, filename="verification_banner.png"))
         await interaction.response.send_message("✅ Панель верификации опубликована.", ephemeral=True)
 
 async def setup(bot): await bot.add_cog(Verification(bot))

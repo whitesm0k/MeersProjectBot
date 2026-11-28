@@ -260,7 +260,7 @@ class Reviews(commands.Cog):
         cfg = settings().get(str(interaction.guild_id), {})
         if not all(cfg.get(k) for k in ('channel_id', 'moderation_channel_id', 'submit_role_ids', 'moderator_role_ids')):
             return await interaction.response.send_message('Сначала настройте /reviews_config.', ephemeral=True)
-        embed = discord.Embed(title='✦ MEERS PROJECT  |  Отзывы о продуктах',
+        embed = discord.Embed(title='MEERSPROJECT  |  ОТЗЫВЫ О ПРОДУКТАХ',
                               description='**Ваш опыт помогает другим сделать выбор.**\n\n'
                                           '✨ **Продукты:** Rust • Robrun\n'
                                           '⭐ **Оценка:** от 1 до 5 звёзд\n'
@@ -269,7 +269,7 @@ class Reviews(commands.Cog):
                                           'Выберите продукт → заполните форму → дождитесь проверки. '
                                           'После одобрения отзыв появится в публичном канале с указанием автора и модератора.\n\n'
                                           'Один отзыв в 24 часа • Публикуются только проверенные отзывы.',
-                              color=0x8875F5)
+                              color=0x111318)
         embed.set_footer(text='MEERS PROJECT • Product Reviews')
         banner = Path(__file__).resolve().parents[1] / 'assets' / 'reviews_banner.png'
         embed.set_image(url='attachment://reviews_banner.png')

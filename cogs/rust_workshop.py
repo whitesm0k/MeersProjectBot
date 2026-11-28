@@ -159,9 +159,12 @@ class RustWorkshop(commands.Cog):
     async def setup_rust_workshop(self, interaction: discord.Interaction):
         if not staff(interaction.user):
             return await interaction.response.send_message('Недостаточно прав.', ephemeral=True)
-        embed = discord.Embed(title='✧ MEERS PROJECT | RUST WORKSHOP', color=0x8B5CF6, description='**Поделитесь своим читом/спуфером/сурcом для Rust с сообществом!**\n\n📦 Название продукта\n🎮 Сheat / Spoofer / Sourse\n🛠️ Версия Devblog (укажите сами)\n🔓 Способ открытия\n📎 Файл — загружается в приватный тикет после заполнения формы\n\n**Как это работает:** заполните форму → прикрепите файл → дождитесь ручной проверки создателей и администрации → после одобрения появится ветка форума с вашим файлом.\n\n🔒 До публикации файл виден только вам и команде. ⚠️ Не отправляйте вредоносные файлы. Подача не гарантирует публикацию.')
+        embed = discord.Embed(title='MEERSPROJECT  |  RUST WORKSHOP', color=0x111318, description='**Поделитесь своим читом/спуфером/сурcом для Rust с сообществом!**\n\n📦 Название продукта\n🎮 Сheat / Spoofer / Sourse\n🛠️ Версия Devblog (укажите сами)\n🔓 Способ открытия\n📎 Файл — загружается в приватный тикет после заполнения формы\n\n**Как это работает:** заполните форму → прикрепите файл → дождитесь ручной проверки создателей и администрации → после одобрения появится ветка форума с вашим файлом.\n\n🔒 До публикации файл виден только вам и команде. ⚠️ Не отправляйте вредоносные файлы. Подача не гарантирует публикацию.')
         embed.set_footer(text='MEERS PROJECT • Rust Workshop')
-        await interaction.channel.send(embed=embed, view=PanelView())
+        banner = Path(__file__).resolve().parents[1] / 'assets' / 'rust_workshop_banner.png'
+        embed.set_image(url='attachment://rust_workshop_banner.png')
+        await interaction.channel.send(embed=embed, view=PanelView(),
+                                       file=discord.File(banner, filename='rust_workshop_banner.png'))
         await interaction.response.send_message('Панель Rust Workshop опубликована.', ephemeral=True)
 
     @commands.Cog.listener('on_message')

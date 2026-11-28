@@ -1,4 +1,5 @@
 import discord
+from pathlib import Path
 from discord import app_commands
 from discord.ext import commands
 from discord.ui import View, Button, Modal, TextInput
@@ -73,7 +74,7 @@ class Reports(commands.Cog):
         if not is_admin(interaction.user):
             return await interaction.response.send_message("Недостаточно прав.", ephemeral=True)
         embed = discord.Embed(
-            title="📊 Панель подачи отчета о закрытых тикетах",
+            title="MEERSPROJECT  |  ПАНЕЛЬ ОТЧЁТОВ",
             description=(
                 "Саппорты и администраторы могут подать отчет о закрытых тикетах за указанный период.\n\n"
                 "📋 **Как подать отчет:**\n"
@@ -82,9 +83,12 @@ class Reports(commands.Cog):
                 "3. Бот создаст приватную ветку для скриншотов.\n"
                 "4. Администратор проверит отчет и архивирует ветку.\n\n"
                 "Только роли поддержки и администраторы могут подавать отчеты."
-            ), color=0x24252B
+            ), color=0x111318
         )
-        await interaction.channel.send(embed=embed, view=ReportPanelView())
+        banner = Path(__file__).resolve().parents[1] / "assets" / "reports_banner.png"
+        embed.set_image(url="attachment://reports_banner.png")
+        await interaction.channel.send(embed=embed, view=ReportPanelView(),
+                                       file=discord.File(banner, filename="reports_banner.png"))
         await interaction.response.send_message("✅ Панель отчётов опубликована.", ephemeral=True)
 
 async def setup(bot): await bot.add_cog(Reports(bot))

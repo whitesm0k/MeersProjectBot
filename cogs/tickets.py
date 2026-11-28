@@ -107,7 +107,7 @@ class PartnershipModal(discord.ui.Modal, title="Заявка на сотрудн
             topic=f"partnership|owner={user.id}|rules_accepted=yes",
             reason=f"Partnership application by {user.id}",
         )
-        embed = discord.Embed(title="🤝 MEERS PROJECT | Заявка на сотрудничество", color=0x8B5CF6,
+        embed = discord.Embed(title="🤝 MEERS PROJECT | Заявка на сотрудничество", color=0x111318,
             description=f"**Автор:** {user.mention}\n**Проект:** {self.project.value}\n**Контакт:** {self.contact.value}")
         embed.add_field(name="📋 Предложение", value=self.proposal.value, inline=False)
         embed.add_field(name="✨ Взаимная выгода", value=self.benefit.value or "Не указана", inline=False)
@@ -323,7 +323,7 @@ class Tickets(commands.Cog):
         if not is_admin(interaction.user):
             return await interaction.response.send_message("Недостаточно прав.", ephemeral=True)
         embed = discord.Embed(
-            title="✧ MEERS PROJECT | Сотрудничество",
+            title="MEERSPROJECT  |  СОТРУДНИЧЕСТВО",
             description=("**Хотите стать партнёром MeersProject?**\n"
                 "Мы открыты к интересным предложениям, совместным проектам и взаимовыгодным инициативам.\n\n"
                 "✨ **Кому подойдёт:** владельцам проектов, авторам контента, сообществам и командам.\n"
@@ -333,7 +333,7 @@ class Tickets(commands.Cog):
                 "получите приватный тикет и дождитесь ответа команды.\n\n"
                 "🔒 Заявка видна только вам и уполномоченным сотрудникам.\n"
                 "⚠️ Отправка заявки не гарантирует сотрудничество."),
-            color=0x8B5CF6,
+            color=0x111318,
         )
         embed.set_footer(text="MEERS PROJECT • Partnerships")
         banner = Path(__file__).resolve().parents[1] / "assets" / "partnership_banner.png"
@@ -348,13 +348,13 @@ class Tickets(commands.Cog):
         if not is_admin(interaction.user):
             return await interaction.response.send_message("Недостаточно прав.", ephemeral=True)
         embed = discord.Embed(
-            title="🎫  MEERSPROJECT  |  ЦЕНТР ПОДДЕРЖКИ",
+            title="MEERSPROJECT  |  ЦЕНТР ПОДДЕРЖКИ",
             description=(
                 "**Добро пожаловать в службу поддержки MeersProject!**\n"
                 "Мы поможем разобраться с вопросами по продуктам, покупкам и техническим неполадкам.\n\n"
                 "━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
             ),
-            color=0x5865F2
+            color=0x111318
         )
         embed.add_field(
             name="💬  Консультация",
