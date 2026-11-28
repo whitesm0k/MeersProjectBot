@@ -55,7 +55,7 @@ class MeersBot(commands.Bot):
         self.add_view(ReportPanelView())
         self.add_view(ReportVerifyView())
         self.add_view(PartnershipPanelView())
-        self.add_view(SubscriptionView())
+        self.add_view(SubscriptionView("Rust"))
         self.add_view(ReviewPanel())
         self.add_view(RustPanelView())
         self.add_view(RustReviewView())

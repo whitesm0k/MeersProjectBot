@@ -75,7 +75,7 @@ class SubscriptionSelect(discord.ui.Select):
         await interaction.followup.send("Ссылка на выбранную подписку отправлена в тикет.", ephemeral=True)
 
 class SubscriptionView(View):
-    def __init__(self, product):
+    def __init__(self, product="Rust"):
         super().__init__(timeout=None)
         self.add_item(SubscriptionSelect(product))
 
@@ -338,9 +338,10 @@ class Tickets(commands.Cog):
         embed.set_footer(text="MEERS PROJECT • Partnerships")
         banner = Path(__file__).resolve().parents[1] / "assets" / "partnership_banner.png"
         embed.set_image(url="attachment://partnership_banner.png")
+        await interaction.response.defer(ephemeral=True, thinking=True)
         await interaction.channel.send(embed=embed, view=PartnershipPanelView(),
                                        file=discord.File(banner, filename="partnership_banner.png"))
-        await interaction.response.send_message("Панель сотрудничества опубликована.", ephemeral=True)
+        await interaction.followup.send("Панель сотрудничества опубликована.", ephemeral=True)
 
     @app_commands.command(name="setup_tickets", description="Опубликовать панель обычных тикетов")
     async def setup_tickets(self, interaction: discord.Interaction):
@@ -393,9 +394,10 @@ class Tickets(commands.Cog):
         embed.set_footer(text="MeersProject • Поддержка пользователей • Нажмите кнопку ниже")
         banner = Path(__file__).resolve().parents[1] / "assets" / "tickets_banner.png"
         embed.set_image(url="attachment://tickets_banner.png")
+        await interaction.response.defer(ephemeral=True, thinking=True)
         await interaction.channel.send(embed=embed, view=TicketPanelView(),
                                        file=discord.File(banner, filename="tickets_banner.png"))
-        await interaction.response.send_message("✅ Панель тикетов опубликована.", ephemeral=True)
+        await interaction.followup.send("✅ Панель тикетов опубликована.", ephemeral=True)
 
 async def setup(bot):
     await bot.add_cog(Tickets(bot))
