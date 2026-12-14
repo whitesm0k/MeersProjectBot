@@ -1,5 +1,7 @@
 """Product reviews with persistent staff moderation and role-based permissions."""
 import asyncio
+import logging
+from services import review_bridge as bridge
 import time
 import uuid
 from pathlib import Path
@@ -53,14 +55,14 @@ def review_embed(item, approved=False):
     embed.add_field(name='Оценка', value='⭐' * score + f'  **{score}/5**', inline=False)
     embed.add_field(name='Автор отзыва', value=f'<@{item["author_id"]}>', inline=True)
     if approved:
-        embed.add_field(name='Одобрил', value=f'<@{item["moderator_id"]}>', inline=True)
+        embed.add_field(name='Одобрил', value=f'<@{item["moderator_id"]}>' if item.get('moderator_id') else 'Поддержка сайта', inline=True)
     embed.add_field(name='Продукт', value=safe(item['product']), inline=True)
     embed.set_footer(text='MEERS PROJECT • Отзывы о продуктах • ID ' + item['id'][:8])
     return embed
 
 
 class ReviewModal(discord.ui.Modal, title='MEERS PROJECT • Отзыв о продукте'):
-    review = discord.ui.TextInput(label='Ваш отзыв', placeholder='Опишите опыт использования продукта...', style=discord.TextStyle.paragraph, min_length=5, max_length=1500)
+    review = discord.ui.TextInput(label='Ваш отзыв', placeholder='Опишите опыт использования продукта...', style=discord.TextStyle.paragraph, min_length=10, max_length=1500)
     rating = discord.ui.TextInput(label='Оценка (1–5)', placeholder='5', min_length=1, max_length=1)
 
     def __init__(self, product):
@@ -94,6 +96,18 @@ class ReviewModal(discord.ui.Modal, title='MEERS PROJECT • Отзыв о пр�
                 return await interaction.followup.send(cooldown_message(seconds), ephemeral=True)
             item = {'id': uuid.uuid4().hex, 'author_id': interaction.user.id, 'product': self.product,
                     'rating': score, 'text': self.review.value, 'status': 'pending', 'created_at': now}
+            if bridge.enabled():
+                if str(interaction.guild_id) != bridge.guild_id():
+                    return await interaction.followup.send('Сервер не подключён.', ephemeral=True)
+                try:
+                    await asyncio.to_thread(bridge.submit, item)
+                except bridge.ReviewError as exc:
+                    return await interaction.followup.send(str(exc), ephemeral=True)
+                except (OSError, ValueError):
+                    return await interaction.followup.send('Сайт временно недоступен.', ephemeral=True)
+                cfg.setdefault('last_reviews', {})[str(interaction.user.id)] = now
+                save_json(STATE_FILE, data)
+                return await interaction.followup.send('Отзыв на модерации. После одобрения он появится на сайте и в Discord.', ephemeral=True)
             try:
                 msg = await channel.send(embed=review_embed(item), view=ModerationView(item['id']), allowed_mentions=discord.AllowedMentions.none())
             except discord.HTTPException:
@@ -184,7 +198,17 @@ class ModerationView(discord.ui.View):
                 return await interaction.followup.send('Отзыв уже обработан или не найден.', ephemeral=True)
             if item.get('moderation_message_id') != interaction.message.id:
                 return await interaction.followup.send('Сообщение модерации не совпадает.', ephemeral=True)
-            if approved:
+            if item.get('site'):
+                if not bridge.enabled() or str(interaction.guild_id) != bridge.guild_id():
+                    return await interaction.followup.send('Проверьте подключение к сайту.', ephemeral=True)
+                try:
+                    await asyncio.to_thread(bridge.update, item['id'], 'approved' if approved else 'rejected',
+                                            moderator_id=str(interaction.user.id))
+                except bridge.ReviewError as exc:
+                    return await interaction.followup.send(str(exc), ephemeral=True)
+                except (OSError, ValueError):
+                    return await interaction.followup.send('Не удалось сохранить решение. Проверьте сайт.', ephemeral=True)
+            elif approved:
                 channel = interaction.guild.get_channel(cfg.get('channel_id', 0))
                 if not isinstance(channel, discord.TextChannel):
                     return await interaction.followup.send('Канал публикации недоступен.', ephemeral=True)
@@ -208,7 +232,7 @@ class ModerationView(discord.ui.View):
                 await interaction.message.edit(embed=embed, view=self, allowed_mentions=discord.AllowedMentions.none())
             except discord.HTTPException:
                 pass
-        await interaction.followup.send('Отзыв опубликован.' if approved else 'Отзыв отклонён.', ephemeral=True)
+        await interaction.followup.send('Отзыв одобрен.' if approved else 'Отзыв отклонён.', ephemeral=True)
 
 
 class Reviews(commands.Cog):
@@ -224,6 +248,75 @@ class Reviews(commands.Cog):
             for item in guild_cfg.get('reviews', {}).values():
                 if item.get('status') == 'pending' and item.get('moderation_message_id'):
                     self.bot.add_view(ModerationView(item['id']), message_id=item['moderation_message_id'])
+
+        if bridge.enabled():
+            bridge.validate()
+            self.sync_reviews.start()
+
+    def cog_unload(self):
+        self.sync_reviews.cancel()
+
+    @app_commands.command(name='review', description='Оставить отзыв о покупке')
+    async def review(self, interaction: discord.Interaction):
+        if bridge.enabled() and str(interaction.guild_id) != bridge.guild_id():
+            return await interaction.response.send_message('Команда недоступна.', ephemeral=True)
+        await interaction.response.send_message('Выберите продукт', view=ProductPicker(), ephemeral=True)
+
+    @tasks.loop(seconds=20)
+    async def sync_reviews(self):
+        try:
+            async with self.lock:
+                await self.sync_once()
+        except Exception:
+            logging.exception('Не удалось синхронизировать отзывы. Повтор через 20 секунд.')
+
+    async def sync_once(self):
+        gid = bridge.guild_id()
+        guild = self.bot.get_guild(int(gid))
+        data = settings()
+        cfg = data.get(gid)
+        if not guild or not cfg:
+            return
+        reviews = cfg.setdefault('reviews', {})
+        tracked = [rid for rid, r in reviews.items() if r.get('site') and r['status'] == 'pending']
+        batch = await asyncio.to_thread(bridge.sync, tracked)
+        moderation = guild.get_channel(cfg['moderation_channel_id'])
+        public = guild.get_channel(cfg['channel_id'])
+        for rid, status in batch['statuses'].items():
+            if status == 'pending':
+                continue
+            old = reviews[rid]
+            if moderation and old.get('moderation_message_id'):
+                try:
+                    msg = moderation.get_partial_message(old['moderation_message_id'])
+                    await msg.edit(content={'approved':'Одобрено на сайте', 'rejected':'Отклонено на сайте'}.get(status, 'Удалено на сайте'), view=None)
+                except discord.HTTPException:
+                    logging.warning('Не удалось обновить сообщение проверки %s', rid)
+            old['status'] = status
+            save_json(STATE_FILE, data)
+        for item in batch['items']:
+            try:
+                rid = item['id']
+                old = reviews.get(rid, {})
+                item['site'] = True
+                if item['status'] == 'pending':
+                    if not moderation or old.get('moderation_message_id'):
+                        continue
+                    msg = await moderation.send(embed=review_embed(item), view=ModerationView(rid),
+                                                allowed_mentions=discord.AllowedMentions.none())
+                    item['moderation_message_id'] = msg.id
+                    reviews[rid] = item
+                    save_json(STATE_FILE, data)
+                elif item['status'] == 'approved' and public:
+                    if not old.get('published_message_id'):
+                        msg = await public.send(embed=review_embed(item, approved=True),
+                                                allowed_mentions=discord.AllowedMentions.none())
+                        reviews[rid] = {**old, **item, 'published_message_id': msg.id}
+                        save_json(STATE_FILE, data)
+                    await asyncio.to_thread(bridge.update, rid, 'published',
+                                            published_message_id=str(reviews[rid]['published_message_id']))
+            except (discord.HTTPException, OSError, bridge.ReviewError):
+                logging.exception('Ошибка доставки отзыва %s', item['id'])
 
     @app_commands.command(name='reviews_config', description='Настроить отзывы о продуктах и модерацию')
     @app_commands.describe(channel='Публичный канал одобренных отзывов', moderation_channel='Закрытый канал проверки',

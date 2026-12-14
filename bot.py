@@ -1,3 +1,9 @@
+import os
+from pathlib import Path
+
+if __name__ == "__main__":
+    os.chdir(Path(__file__).resolve().parent)
+
 import logging
 import re
 import discord
@@ -184,5 +190,8 @@ async def on_app_command_error(interaction: discord.Interaction, error: discord.
 
 if __name__ == "__main__":
     if not TOKEN:
-        raise RuntimeError("BOT_TOKEN не найден. Создайте .env на основе .env.example")
+        raise RuntimeError("BOT_TOKEN не найден. Создайте .env на основе bot.env.example")
+    from services import review_bridge
+    if review_bridge.enabled():
+        review_bridge.validate()
     bot.run(TOKEN)
