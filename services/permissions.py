@@ -1,9 +1,7 @@
 import discord
-from config import ADMIN_IDS, ADMIN_ROLE_ID, SUPPORT_ROLE_ID, HR_ROLE_ID
+from config import ADMIN_ROLE_ID, SUPPORT_ROLE_ID, HR_ROLE_ID
 
 def is_admin(member: discord.abc.User) -> bool:
-    if getattr(member, "id", None) in ADMIN_IDS:
-        return True
     if not isinstance(member, discord.Member):
         return False
     return (

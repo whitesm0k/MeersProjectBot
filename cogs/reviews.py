@@ -4,7 +4,7 @@ import logging
 from services import review_bridge as bridge
 import time
 import uuid
-from pathlib import Path
+from services.panels import send_panel
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
@@ -353,7 +353,7 @@ class Reviews(commands.Cog):
         cfg = settings().get(str(interaction.guild_id), {})
         if not all(cfg.get(k) for k in ('channel_id', 'moderation_channel_id', 'submit_role_ids', 'moderator_role_ids')):
             return await interaction.response.send_message('Сначала настройте /reviews_config.', ephemeral=True)
-        embed = discord.Embed(title='MEERSPROJECT  |  ОТЗЫВЫ О ПРОДУКТАХ',
+        embed = discord.Embed(title="MeersProject | Отзывы",
                               description='**Ваш опыт помогает другим сделать выбор.**\n\n'
                                           '✨ **Продукты:** Rust • Robrun\n'
                                           '⭐ **Оценка:** от 1 до 5 звёзд\n'
@@ -364,11 +364,8 @@ class Reviews(commands.Cog):
                                           'Один отзыв в 24 часа • Публикуются только проверенные отзывы.',
                               color=0x111318)
         embed.set_footer(text='MEERS PROJECT • Product Reviews')
-        banner = Path(__file__).resolve().parents[1] / 'assets' / 'reviews_banner.png'
-        embed.set_image(url='attachment://reviews_banner.png')
         try:
-            await interaction.channel.send(embed=embed, view=ReviewPanel(), file=discord.File(banner, filename='reviews_banner.png'),
-                                           allowed_mentions=discord.AllowedMentions.none())
+            await send_panel(interaction.channel, "reviews", embed, ReviewPanel())
         except discord.HTTPException:
             return await interaction.response.send_message('Не удалось опубликовать панель. Проверьте права бота.', ephemeral=True)
         await interaction.response.send_message('Панель отзывов опубликована.', ephemeral=True)

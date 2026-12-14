@@ -1,5 +1,5 @@
 import discord
-from pathlib import Path
+from services.panels import send_panel
 from discord import app_commands
 from discord.ext import commands
 from discord.ui import View, Button
@@ -323,7 +323,7 @@ class Tickets(commands.Cog):
         if not is_admin(interaction.user):
             return await interaction.response.send_message("Недостаточно прав.", ephemeral=True)
         embed = discord.Embed(
-            title="MEERSPROJECT  |  СОТРУДНИЧЕСТВО",
+            title="MeersProject | Сотрудничество",
             description=("**Хотите стать партнёром MeersProject?**\n"
                 "Мы открыты к интересным предложениям, совместным проектам и взаимовыгодным инициативам.\n\n"
                 "✨ **Кому подойдёт:** владельцам проектов, авторам контента, сообществам и командам.\n"
@@ -336,11 +336,8 @@ class Tickets(commands.Cog):
             color=0x111318,
         )
         embed.set_footer(text="MEERS PROJECT • Partnerships")
-        banner = Path(__file__).resolve().parents[1] / "assets" / "partnership_banner.png"
-        embed.set_image(url="attachment://partnership_banner.png")
         await interaction.response.defer(ephemeral=True, thinking=True)
-        await interaction.channel.send(embed=embed, view=PartnershipPanelView(),
-                                       file=discord.File(banner, filename="partnership_banner.png"))
+        await send_panel(interaction.channel, "partnership", embed, PartnershipPanelView())
         await interaction.followup.send("Панель сотрудничества опубликована.", ephemeral=True)
 
     @app_commands.command(name="setup_tickets", description="Опубликовать панель обычных тикетов")
@@ -348,7 +345,7 @@ class Tickets(commands.Cog):
         if not is_admin(interaction.user):
             return await interaction.response.send_message("Недостаточно прав.", ephemeral=True)
         embed = discord.Embed(
-            title="MEERSPROJECT  |  ЦЕНТР ПОДДЕРЖКИ",
+            title="MeersProject | Тикеты",
             description=(
                 "**Добро пожаловать в службу поддержки MeersProject!**\n"
                 "Мы поможем разобраться с вопросами по продуктам, покупкам и техническим неполадкам.\n\n"
@@ -392,11 +389,8 @@ class Tickets(commands.Cog):
             inline=False
         )
         embed.set_footer(text="MeersProject • Поддержка пользователей • Нажмите кнопку ниже")
-        banner = Path(__file__).resolve().parents[1] / "assets" / "tickets_banner.png"
-        embed.set_image(url="attachment://tickets_banner.png")
         await interaction.response.defer(ephemeral=True, thinking=True)
-        await interaction.channel.send(embed=embed, view=TicketPanelView(),
-                                       file=discord.File(banner, filename="tickets_banner.png"))
+        await send_panel(interaction.channel, "tickets", embed, TicketPanelView())
         await interaction.followup.send("✅ Панель тикетов опубликована.", ephemeral=True)
 
 async def setup(bot):

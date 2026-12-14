@@ -1,5 +1,5 @@
 import discord
-from pathlib import Path
+from services.panels import send_panel
 from discord import app_commands
 from discord.ext import commands
 from discord.ui import View, Button
@@ -92,7 +92,7 @@ class Vacancies(commands.Cog):
         media_state = "🟢 Набор открыт" if media_open else "🔴 Набор закрыт"
         support_state = "🟢 Набор открыт" if support_open else "🔴 Набор закрыт"
         embed = discord.Embed(
-            title="MEERSPROJECT  |  КАРЬЕРА В КОМАНДЕ",
+            title="MeersProject | Вакансии",
             description=(
                 "**Хотите стать частью команды MeersProject?**\n"
                 "Выберите подходящее направление и отправьте заявку на рассмотрение.\n\n"
@@ -141,10 +141,7 @@ class Vacancies(commands.Cog):
             inline=False
         )
         embed.set_footer(text="MeersProject • Набор в команду • Статусы указаны на момент публикации")
-        banner = Path(__file__).resolve().parents[1] / "assets" / "vacancies_banner.png"
-        embed.set_image(url="attachment://vacancies_banner.png")
-        await interaction.channel.send(embed=embed, view=VacancyPanelView(),
-                                       file=discord.File(banner, filename="vacancies_banner.png"))
+        await send_panel(interaction.channel, "vacancies", embed, VacancyPanelView())
         await interaction.response.send_message("✅ Панель вакансий опубликована.", ephemeral=True)
 
     @app_commands.command(name="openvacmed", description="Открыть набор Media")

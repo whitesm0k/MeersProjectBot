@@ -11,7 +11,6 @@ def _ids(name: str) -> list[int]:
     return [int(v.strip()) for v in os.getenv(name, "").split(",") if v.strip().isdigit()]
 
 TOKEN = os.getenv("BOT_TOKEN", "").strip()
-ADMIN_IDS = _ids("ADMIN_IDS")
 PURCHASE_NOTIFY_USER_IDS = _ids("PURCHASE_NOTIFY_USER_IDS")
 
 ROLE_UNVERIFIED_ID = _int("ROLE_UNVERIFIED_ID")

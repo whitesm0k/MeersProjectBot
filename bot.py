@@ -50,6 +50,7 @@ class MeersBot(commands.Bot):
             "cogs.security_events",
             "cogs.welcome",
             "cogs.reviews",
+            "cogs.admin_access",
             "cogs.rust_workshop",
         ):
             await self.load_extension(extension)

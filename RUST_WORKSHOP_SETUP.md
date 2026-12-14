@@ -3,7 +3,7 @@
 1. Создайте на сервере Discord **канал-форум** (Forum), не обычный текстовый канал. Включите режим сообщества, если Discord требует его для форумов.
 2. Скопируйте ID форума и добавьте в `.env`: `RUST_WORKSHOP_FORUM_CHANNEL_ID=123456789012345678`.
 3. При необходимости задайте `RUST_WORKSHOP_CATEGORY=Rust Workshop | Проверка` и `RUST_WORKSHOP_MAX_BYTES=20971520`.
-4. Дайте боту права Manage Channels, View Channel, Send Messages, Attach Files, Read Message History и Create Public Threads в форуме. Администраторские роли задаются через ADMIN_ROLE_ID и ADMIN_IDS, владелец через OWNER_USER_IDS.
+4. Дайте боту права Manage Channels, View Channel, Send Messages, Attach Files, Read Message History и Create Public Threads в форуме. Администраторские роли задаются через ADMIN_ROLE_ID, владелец через OWNER_USER_IDS.
 5. Перезапустите бота и выполните `/setup_rust_workshop` в канале публикации панели.
 6. Пользователь заполняет четыре текстовых поля и прикрепляет файл в созданном приватном тикете (Discord Modal не поддерживает вложения). Администратор **самостоятельно** проверяет файл антивирусом и другими средствами и только потом нажимает «Проверено — опубликовать».
 
