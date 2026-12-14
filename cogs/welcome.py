@@ -91,7 +91,7 @@ class WelcomeCog(commands.Cog):
 
     async def _make_card(self, member: discord.Member) -> bytes | None:
         try:
-            avatar_bytes = await member.display_avatar.with_size(256).read()
+            avatar_bytes = await member.display_avatar.with_size(512).read()
             count = member.guild.member_count
             if count is None:
                 count = len(member.guild.members)

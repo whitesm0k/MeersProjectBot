@@ -6,70 +6,59 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 BACKGROUND_PATH = ROOT / 'assets' / 'welcome_background.png'
-CARD_SIZE = (1088, 608)
-AVATAR_SIZE = 300
-AVATAR_POSITION = (48, 137)
+CARD_SIZE = (1600, 900)
+AVATAR_SIZE = 456
+AVATAR_POSITION = (110, 222)
 
 
 def _font(size: int, bold: bool = False):
-    filename = 'DejaVuSans-Bold.ttf' if bold else 'DejaVuSans.ttf'
-    for path in (ROOT / 'fonts' / filename,
-                 Path('/usr/share/fonts/truetype/dejavu') / filename):
-        try:
-            return ImageFont.truetype(str(path), size)
-        except OSError:
-            pass
-    return ImageFont.load_default(size=size)
+    name = 'Unbounded-Black.ttf' if bold else 'Unbounded-Medium.ttf'
+    return ImageFont.truetype(str(ROOT / 'fonts' / name), size)
 
 
 def generate_welcome_card(avatar_bytes: bytes, member_count: int | None = None) -> bytes:
-    """Avatar at left, MeersProject Secure on the right, no framed panel."""
+    """Render the member's Discord avatar and live count in the MeersProject theme."""
     with Image.open(BACKGROUND_PATH) as bg:
-        canvas = bg.convert('RGBA').resize(CARD_SIZE, Image.Resampling.LANCZOS)
+        canvas = ImageOps.fit(bg.convert('RGB'), CARD_SIZE, method=Image.Resampling.LANCZOS)
     with Image.open(io.BytesIO(avatar_bytes)) as src:
         avatar = ImageOps.fit(src.convert('RGBA'), (AVATAR_SIZE, AVATAR_SIZE),
                               method=Image.Resampling.LANCZOS)
 
     x, y = AVATAR_POSITION
-    cx, cy = x + AVATAR_SIZE // 2, y + AVATAR_SIZE // 2
-    glow = Image.new('RGBA', CARD_SIZE, (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glow)
-    gd.ellipse((x-10, y-10, x+AVATAR_SIZE+10, y+AVATAR_SIZE+10),
-               outline=(255, 255, 255, 235), width=11)
-    canvas = Image.alpha_composite(canvas, glow.filter(ImageFilter.GaussianBlur(18)))
+    ring = (x-16, y-16, x+AVATAR_SIZE+15, y+AVATAR_SIZE+15)
+    halo = Image.new('L', CARD_SIZE)
+    ImageDraw.Draw(halo).ellipse(ring, outline=245, width=19)
+    canvas.paste('#008dff', (0, 0, *CARD_SIZE), halo.filter(ImageFilter.GaussianBlur(32)))
     draw = ImageDraw.Draw(canvas)
-    draw.ellipse((x-7, y-7, x+AVATAR_SIZE+7, y+AVATAR_SIZE+7),
-                 fill=(245, 245, 250, 255))
-    mask = Image.new('L', (AVATAR_SIZE, AVATAR_SIZE), 0)
-    ImageDraw.Draw(mask).ellipse((0, 0, AVATAR_SIZE-1, AVATAR_SIZE-1), fill=255)
-    canvas.paste(avatar, (x, y), mask)
-    draw = ImageDraw.Draw(canvas)
-    draw.ellipse((x-3, y-3, x+AVATAR_SIZE+3, y+AVATAR_SIZE+3),
-                 outline=(255, 255, 255, 255), width=5)
+    draw.ellipse(ring, fill='#031126', outline='#1bafff', width=8)
+    draw.arc(ring, 190, 322, fill='#6cf5ff', width=8)
+    draw.arc(ring, 12, 124, fill='#43e6ff', width=8)
+    mask = Image.new('L', (AVATAR_SIZE*3, AVATAR_SIZE*3))
+    ImageDraw.Draw(mask).ellipse((0, 0, mask.width-1, mask.height-1), fill=255)
+    avatar.putalpha(Image.composite(avatar.getchannel('A'), Image.new('L', avatar.size),
+                                   mask.resize(avatar.size, Image.Resampling.LANCZOS)))
+    canvas.paste(avatar, (x, y), avatar)
 
-    # Keep the text inside the large right-hand empty area from the reference.
-    tx = 405
-    available = CARD_SIZE[0] - tx - 34
-    label = 'MeersProject Secure'
-    size = 57
-    while size >= 24:
-        font = _font(size, True)
-        if draw.textbbox((0, 0), label, font=font, stroke_width=1)[2] <= available:
-            break
-        size -= 1
-    bbox = draw.textbbox((0, 0), label, font=font, stroke_width=1)
-    ty = 244 - (bbox[3]-bbox[1])//2 - bbox[1]
-    # Subtle shadow, without a rectangular panel.
-    draw.text((tx+3, ty+4), label, font=font, fill=(0, 0, 0, 210), stroke_width=2,
-              stroke_fill=(0, 0, 0, 210))
-    draw.text((tx, ty), label, font=font, fill=(247, 247, 250, 255),
-              stroke_width=1, stroke_fill=(175, 175, 195, 255))
-
+    tx = 634
+    cy = 399 if member_count is not None else 450
+    parts = [('Meers', '#f6fbff'), ('Project', '#33dcff'), (' Secure', '#f6fbff')]
+    font = _font(66, True)
+    while sum(draw.textlength(text, font=font) for text, _ in parts) > CARD_SIZE[0] - tx - 115:
+        font = _font(font.size-1, True)
+    cursor = tx - 3
+    for text, color in parts:
+        draw.text((cursor, cy), text, font=font, anchor='lm', fill=color)
+        cursor += draw.textlength(text, font=font)
     if member_count is not None:
-        subtitle = f'Member #{member_count:,}'
-        draw.text((tx+2, ty+83), subtitle, font=_font(31, False),
-                  fill=(215, 215, 225, 245), stroke_width=1, stroke_fill=(0, 0, 0, 200))
+        label = 'Member '
+        number = f'#{member_count:,}'
+        sub = _font(41)
+        while draw.textlength(label+number,font=sub)>775 and sub.size>20:
+            sub = _font(sub.size-1)
+        draw.text((tx,cy+101), label, font=sub, anchor='lm', fill='#b7cce6')
+        draw.text((tx+draw.textlength(label,font=sub),cy+101), number,
+                  font=sub, anchor='lm', fill='#77eaff')
 
     result = io.BytesIO()
-    canvas.convert('RGB').save(result, format='PNG', optimize=True)
+    canvas.save(result, format='PNG', compress_level=4)
     return result.getvalue()
