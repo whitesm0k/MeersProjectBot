@@ -5,6 +5,7 @@ from services import review_bridge as bridge
 import time
 import uuid
 from services.panels import send_panel
+from services.review_card import publish_review
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
@@ -44,18 +45,16 @@ def safe(text):
     return discord.utils.escape_mentions(discord.utils.escape_markdown(str(text)))
 
 
-def review_embed(item, approved=False):
+def review_embed(item):
     score = item['rating']
     embed = discord.Embed(
-        title='✦ MEERS PROJECT  •  ' + ('Проверенный отзыв' if approved else 'Отзыв на проверке'),
+        title='MeersProject | Отзыв на проверке',
         description=f'**{safe(item["product"])}**\n\n**📝 Содержание отзыва**\n{safe(item["text"])}',
-        color=0x35C6A4 if approved else 0x8B7CF6,
+        color=0x20BFFF,
         timestamp=discord.utils.utcnow(),
     )
     embed.add_field(name='Оценка', value='⭐' * score + f'  **{score}/5**', inline=False)
     embed.add_field(name='Автор отзыва', value=f'<@{item["author_id"]}>', inline=True)
-    if approved:
-        embed.add_field(name='Одобрил', value=f'<@{item["moderator_id"]}>' if item.get('moderator_id') else 'Поддержка сайта', inline=True)
     embed.add_field(name='Продукт', value=safe(item['product']), inline=True)
     embed.set_footer(text='MEERS PROJECT • Отзывы о продуктах • ID ' + item['id'][:8])
     return embed
@@ -214,7 +213,7 @@ class ModerationView(discord.ui.View):
                     return await interaction.followup.send('Канал публикации недоступен.', ephemeral=True)
                 item['moderator_id'] = interaction.user.id
                 try:
-                    published = await channel.send(embed=review_embed(item, approved=True), allowed_mentions=discord.AllowedMentions.none())
+                    published = await publish_review(channel, item)
                 except discord.HTTPException:
                     return await interaction.followup.send('Публикация не удалась. Отзыв остался на модерации.', ephemeral=True)
                 item['published_message_id'] = published.id
@@ -224,8 +223,8 @@ class ModerationView(discord.ui.View):
             save_json(STATE_FILE, data)
             for child in self.children:
                 child.disabled = True
-            embed = review_embed(item, approved=False)
-            embed.title = '✦ MEERS PROJECT • ' + ('Отзыв одобрен' if approved else 'Отзыв отклонён')
+            embed = review_embed(item)
+            embed.title = 'MeersProject | ' + ('Отзыв одобрен' if approved else 'Отзыв отклонён')
             embed.color = 0x35C6A4 if approved else 0xED6673
             embed.add_field(name='Решение принял', value=f'<@{interaction.user.id}>', inline=False)
             try:
@@ -309,8 +308,7 @@ class Reviews(commands.Cog):
                     save_json(STATE_FILE, data)
                 elif item['status'] == 'approved' and public:
                     if not old.get('published_message_id'):
-                        msg = await public.send(embed=review_embed(item, approved=True),
-                                                allowed_mentions=discord.AllowedMentions.none())
+                        msg = await publish_review(public, item)
                         reviews[rid] = {**old, **item, 'published_message_id': msg.id}
                         save_json(STATE_FILE, data)
                     await asyncio.to_thread(bridge.update, rid, 'published',
