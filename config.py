@@ -52,7 +52,7 @@ WELCOME_CHANNEL_ID = _int("WELCOME_CHANNEL_ID")
 WELCOME_ROLE_ID = _int("WELCOME_ROLE_ID")
 WELCOME_MESSAGE = os.getenv(
     "WELCOME_MESSAGE",
-    "{user} — Новый пользователь!\n\n**{count}** Число пользователей сервера."
+    "{user}, рады видеть тебя на сервере!\n\n> Нас уже **{count}**."
 )
 SHOW_MEMBER_COUNT = os.getenv("SHOW_MEMBER_COUNT", "true").lower() == "true"
 

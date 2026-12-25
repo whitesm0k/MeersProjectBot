@@ -8,7 +8,7 @@ import re
 import discord
 from PIL import Image, ImageDraw, ImageFont
 
-from services.panels import ASSETS
+from services.panels import ASSETS, branded_card
 
 
 def render_review(item):
@@ -42,7 +42,7 @@ def render_review(item):
     image = Image.new('RGBA', (width, 190 + len(lines)*55))
     draw = ImageDraw.Draw(image)
     x = 10
-    for part, color in [('Meers', white), ('Project', cyan), ('  |  ', '#7BB5D2'), ('Проверенный отзыв', white)]:
+    for part, color in [('Проверенный отзыв', white)]:
         draw.text((x, 6), part, font=title, fill=color)
         x += title.getlength(part)
     draw.line((12, 91, 1188, 91), fill='#49708B88', width=2)
@@ -65,7 +65,7 @@ def render_review(item):
 
 async def publish_review(channel, item):
     image, has_product, has_text = await asyncio.to_thread(render_review, item)
-    card = discord.ui.Container(accent_color=0x20BFFF)
+    card = branded_card()
     alt = 'MeersProject | Проверенный отзыв · ' + item['product'] + f" · {item['rating']}/5"
     if has_text:
         alt += '\n' + item['text']
@@ -76,9 +76,8 @@ async def publish_review(channel, item):
         card.add_item(discord.ui.TextDisplay(discord.utils.escape_markdown(item['text'])))
     moderator = f"<@{item['moderator_id']}>" if item.get('moderator_id') else 'Поддержка сайта'
     card.add_item(discord.ui.TextDisplay(f"**Автор**  <@{item['author_id']}>\n**Одобрил**  {moderator}"))
-    card.add_item(discord.ui.MediaGallery().add_item(media='attachment://reviews_banner.png', description='MeersProject | Отзывы'))
-    card.add_item(discord.ui.TextDisplay(f"-# MeersProject  •  ID {item['id'][:8]}  •  <t:{int(discord.utils.utcnow().timestamp())}:f>"))
+    card.add_item(discord.ui.TextDisplay(f"-# ID {item['id'][:8]}  •  <t:{int(discord.utils.utcnow().timestamp())}:f>"))
     view = discord.ui.LayoutView(timeout=None)
     view.add_item(card)
-    with closing(discord.File(image, filename='review.png')) as header, closing(discord.File(ASSETS / 'reviews_banner.png')) as banner:
+    with closing(discord.File(image, filename='review.png')) as header, closing(discord.File(ASSETS / 'crest.png')) as banner:
         return await channel.send(view=view, files=[header, banner], allowed_mentions=discord.AllowedMentions.none())

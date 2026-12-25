@@ -10,7 +10,7 @@ from services.logs import send_mod_log
 class VerificationPanelView(View):
     def __init__(self): super().__init__(timeout=None)
 
-    @discord.ui.button(label="Verification", style=discord.ButtonStyle.primary, custom_id="verify:member")
+    @discord.ui.button(label="Пройти верификацию", emoji="🛡️", style=discord.ButtonStyle.secondary, custom_id="verify:member")
     async def verify(self, interaction: discord.Interaction, button: Button):
         if not isinstance(interaction.user, discord.Member):
             return await interaction.response.send_message("Недоступно в личных сообщениях.", ephemeral=True)
@@ -45,10 +45,9 @@ class Verification(commands.Cog):
             return await interaction.response.send_message("Укажите ROLE_VERIFIED_ID в .env.", ephemeral=True)
         embed = discord.Embed(
             title="MeersProject | Верификация",
-            description="На сервере установлена защита MeersProject Secure. Нажмите кнопку ниже, чтобы подтвердить личность.",
+            description="Нажмите кнопку ниже, чтобы получить доступ к каналам сервера.\n\n> Подтверждение проходит прямо в Discord. Пароль и коды из почты не нужны.",
             color=0x111318
         )
-        embed.set_footer(text="MeersProject Security System")
         await send_panel(interaction.channel, "verification", embed, VerificationPanelView())
         await interaction.response.send_message("✅ Панель верификации опубликована.", ephemeral=True)
 

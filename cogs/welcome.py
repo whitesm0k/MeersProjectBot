@@ -1,13 +1,13 @@
 from __future__ import annotations
-import asyncio
-import io
 import logging
 import discord
 from discord import app_commands
 from discord.ext import commands
 from config import (WELCOME_CHANNEL_ID, WELCOME_ROLE_ID, ROLE_UNVERIFIED_ID, WELCOME_MESSAGE, SHOW_MEMBER_COUNT)
 from services.permissions import is_admin
-from services.welcome_card import generate_welcome_card
+from services.panels import send_panel
+from cogs.verification import VerificationPanelView
+from config import ROLE_VERIFIED_ID
 from services.logs import send_member_log
 
 log = logging.getLogger("meersproject.welcome")
@@ -41,7 +41,10 @@ class WelcomeCog(commands.Cog):
         if not SHOW_MEMBER_COUNT:
             count = "скрыто"
         try:
-            return WELCOME_MESSAGE.format(user=member.mention, count=count)
+            message = WELCOME_MESSAGE.format(user=member.mention, count=count)
+            if not SHOW_MEMBER_COUNT:
+                message = message.replace("> Нас уже **скрыто**.", "").rstrip()
+            return message
         except (KeyError, ValueError, IndexError) as exc:
             log.error("Ошибка форматирования WELCOME_MESSAGE: %s", exc)
             return f"Добро пожаловать на сервер, {member.mention}!"
@@ -89,19 +92,15 @@ class WelcomeCog(commands.Cog):
                     role.id, member.id, exc
                 )
 
-    async def _make_card(self, member: discord.Member) -> bytes | None:
+    async def _send_welcome(self, channel, member):
+        content = self._format_message(member)
+        embed = discord.Embed(title="Добро пожаловать!", description=content)
+        controls = VerificationPanelView() if ROLE_VERIFIED_ID else None
         try:
-            avatar_bytes = await member.display_avatar.with_size(512).read()
-            count = member.guild.member_count
-            if count is None:
-                count = len(member.guild.members)
-            return await asyncio.to_thread(generate_welcome_card, avatar_bytes, count)
-        except (discord.HTTPException, OSError, ValueError) as exc:
-            log.warning("Не удалось создать welcome-картинку для %s: %s", member.id, exc)
-            return None
-        except Exception:
-            log.exception("Непредвиденная ошибка создания welcome-картинки для %s", member.id)
-            return None
+            await send_panel(channel, "welcome", embed, controls, member=member)
+        except (discord.Forbidden, FileNotFoundError):
+            await channel.send(content=content, allowed_mentions=discord.AllowedMentions(
+                everyone=False, roles=False, users=[member], replied_user=False))
 
     @commands.Cog.listener()
     async def on_member_join(self, member: discord.Member):
@@ -112,17 +111,8 @@ class WelcomeCog(commands.Cog):
             log.warning("Приветственный канал не настроен или недоступен.")
             return
 
-        content = self._format_message(member)
-        card = await self._make_card(member)
         try:
-            if card:
-                await channel.send(
-                    content=content,
-                    file=discord.File(io.BytesIO(card), filename="welcome.png"),
-                    allowed_mentions=discord.AllowedMentions(users=True),
-                )
-            else:
-                await channel.send(content=content, allowed_mentions=discord.AllowedMentions(users=True))
+            await self._send_welcome(channel, member)
         except (discord.Forbidden, discord.HTTPException) as exc:
             log.error("Не удалось отправить приветствие в канал %s: %s", channel.id, exc)
             return
@@ -149,17 +139,8 @@ class WelcomeCog(commands.Cog):
             )
         await interaction.response.defer(ephemeral=True, thinking=True)
         member = interaction.user
-        content = self._format_message(member) if isinstance(member, discord.Member) else "Тестовое приветствие."
-        card = await self._make_card(member) if isinstance(member, discord.Member) else None
         try:
-            if card:
-                await channel.send(
-                    content=content,
-                    file=discord.File(io.BytesIO(card), filename="welcome-test.png"),
-                    allowed_mentions=discord.AllowedMentions(users=True),
-                )
-            else:
-                await channel.send(content=content, allowed_mentions=discord.AllowedMentions(users=True))
+            await self._send_welcome(channel, member)
             await interaction.followup.send(f"✅ Тестовое приветствие отправлено в {channel.mention}.", ephemeral=True)
         except (discord.Forbidden, discord.HTTPException) as exc:
             log.exception("Ошибка тестового приветствия: %s", exc)

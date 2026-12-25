@@ -65,7 +65,7 @@ class MeersBot(commands.Bot):
         self.add_view(ReviewPanel())
         self.add_view(RustPanelView())
         self.add_view(RustReviewView())
-        if ROLE_UNVERIFIED_ID and ROLE_VERIFIED_ID:
+        if ROLE_VERIFIED_ID:
             self.add_view(VerificationPanelView())
 
         synced = await self.tree.sync()
