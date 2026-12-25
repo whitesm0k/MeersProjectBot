@@ -25,29 +25,15 @@ async def _notify_purchase(bot, user, channel, theme, product):
         except (discord.Forbidden, discord.HTTPException):
             pass
 
-SUBSCRIPTION_LOTS_BY_PRODUCT = {
-    "Rust": {
-        "7 дней": "https://funpay.com/lots/offer?id=77983009",
-        "14 дней": "https://funpay.com/lots/offer?id=81805241",
-        "30 дней (выгодно)": "https://funpay.com/lots/offer?id=81805374",
-        "Lifetime": "https://funpay.com/lots/offer?id=81805500",
-    },
-    "Robrun": {
-        "7 дней": "https://funpay.com/lots/offer?id=83498566",
-        "14 дней": "https://funpay.com/lots/offer?id=83498951",
-        "30 дней (выгодно)": "https://funpay.com/lots/offer?id=83499141",
-        "Lifetime": "https://funpay.com/lots/offer?id=83499243",
-    },
-}
+SUBSCRIPTION_TERMS = ("7 дней", "14 дней", "30 дней (выгодно)", "Lifetime")
 
 class SubscriptionSelect(discord.ui.Select):
     def __init__(self, product):
         self.product = product
-        lots = SUBSCRIPTION_LOTS_BY_PRODUCT.get(product, {})
         super().__init__(
             placeholder="Выберите срок подписки",
             custom_id="meers:subscription:select",
-            options=[discord.SelectOption(label=label, value=label, emoji="💎" if label.startswith("30") else "🛒", description="Выгодный вариант" if label.startswith("30") else "Получить ссылку на оплату") for label in lots],
+            options=[discord.SelectOption(label=label, value=label, emoji="💎" if label.startswith("30") else "🛒", description="Выгодный вариант" if label.startswith("30") else "Выбрать срок подписки") for label in SUBSCRIPTION_TERMS],
         )
 
     async def callback(self, interaction: discord.Interaction):
@@ -57,22 +43,19 @@ class SubscriptionSelect(discord.ui.Select):
         if _topic_value(interaction.channel.topic, "theme") != "Покупка":
             return await interaction.response.send_message("Это не тикет покупки.", ephemeral=True)
         product = _topic_value(interaction.channel.topic, "product")
-        product = "Robrun" if product and product.casefold() == "robrun" else product
-        lots = SUBSCRIPTION_LOTS_BY_PRODUCT.get(product)
-        if not lots:
+        product = {"rust": "Rust", "robrun": "RobRun"}.get((product or "").casefold())
+        if not product:
             return await interaction.response.send_message("Не удалось определить продукт тикета. Обратитесь в поддержку.", ephemeral=True)
         duration = self.values[0]
-        link = lots.get(duration)
-        if not link:
-            return await interaction.response.send_message("Для выбранного срока ссылка не найдена. Обратитесь в поддержку.", ephemeral=True)
+        if duration not in SUBSCRIPTION_TERMS:
+            return await interaction.response.send_message("Выберите срок из списка.", ephemeral=True)
         await interaction.response.defer(ephemeral=True)
         await interaction.channel.send(
-            f"🛍️ {interaction.user.mention}, вы выбрали **{duration}**.\n"
-            f"🔗 **Ссылка на покупку FunPay:** {link}\n\n"
-            "После оплаты сообщите об этом в тикете. Не передавайте никому пароли или коды подтверждения.",
+            f"🛍️ {interaction.user.mention}, вы выбрали **{product}** на срок **{duration}**.\n"
+            "Дождитесь ответа поддержки в этом тикете.",
             allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False),
         )
-        await interaction.followup.send("Ссылка на выбранную подписку отправлена в тикет.", ephemeral=True)
+        await interaction.followup.send("Срок подписки указан в тикете.", ephemeral=True)
 
 class SubscriptionView(View):
     def __init__(self, product="Rust"):
@@ -273,7 +256,7 @@ class ConfirmTicketButton(Button):
         if data["theme"] == "Покупка":
             await channel.send(embed=discord.Embed(
                 title="🛒 Выберите срок подписки",
-                description="Выберите подходящий срок в меню ниже. После выбора ссылка на нужный лот FunPay появится в этом тикете.\n\n⭐ **30 дней — выгодно!**",
+                description="Выберите подходящий срок в меню ниже. Поддержка увидит ваш выбор в тикете.\n\n⭐ **30 дней — выгодно!**",
                 color=0x8B5CF6,
             ), view=SubscriptionView(data["product"]))
             await _notify_purchase(interaction.client, user, channel, data["theme"], data["product"])
