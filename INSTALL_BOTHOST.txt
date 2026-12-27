@@ -1,1 +1,4 @@
-Upload archive CONTENTS into bot root (next to bot.py), overwriting services/welcome_card.py and assets/welcome_background.png. Ensure fonts/*.ttf are present. Keep your existing secrets/config. Restart bot and run /welcome_test.
+Остановите бота. Распакуйте содержимое архива рядом с действующим bot.py с заменой кода. Сохраните .env, data и переменные Bothost.
+Если бот подключён к нескольким серверам, укажите DISCORD_GUILD_ID нужного сервера.
+Установите зависимости из requirements.txt и запустите python bot.py.
+В журнале найдите строку «Сервер … подтвердил команды (6)». Подробнее в BOTHOST_SETUP.md.

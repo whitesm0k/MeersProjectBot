@@ -249,7 +249,12 @@ class Reviews(commands.Cog):
                     self.bot.add_view(ModerationView(item['id']), message_id=item['moderation_message_id'])
 
         if bridge.enabled():
-            bridge.validate()
+            try:
+                bridge.validate()
+            except ValueError:
+                logging.error("Синхронизация отзывов с сайтом отключена. Проверьте "
+                              "MEERS_SITE_URL, REVIEW_BRIDGE_TOKEN и DISCORD_GUILD_ID.")
+                return
             self.sync_reviews.start()
 
     def cog_unload(self):

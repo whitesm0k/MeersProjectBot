@@ -11,6 +11,7 @@ def _ids(name: str) -> list[int]:
     return [int(v.strip()) for v in os.getenv(name, "").split(",") if v.strip().isdigit()]
 
 TOKEN = os.getenv("BOT_TOKEN", "").strip()
+DISCORD_GUILD_ID = os.getenv("DISCORD_GUILD_ID", "").strip()
 PURCHASE_NOTIFY_USER_IDS = _ids("PURCHASE_NOTIFY_USER_IDS")
 
 ROLE_UNVERIFIED_ID = _int("ROLE_UNVERIFIED_ID")
@@ -74,3 +75,6 @@ WEBHOOK_DISTINCT_LIMIT = _int('WEBHOOK_DISTINCT_LIMIT', 3)
 WEBHOOK_ALLOWED_IDS = set(_ids('WEBHOOK_ALLOWED_IDS'))
 WEBHOOK_DELETE_MESSAGES = os.getenv('WEBHOOK_DELETE_MESSAGES', 'true').lower() == 'true'
 WEBHOOK_DELETE_ON_DETECTION = os.getenv('WEBHOOK_DELETE_ON_DETECTION', 'true').lower() == 'true'
+
+# Server statistics date counter (IANA time zone).
+SERVER_STATS_TIMEZONE = os.getenv("SERVER_STATS_TIMEZONE", "Europe/Moscow").strip() or "Europe/Moscow"
