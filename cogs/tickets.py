@@ -1,8 +1,5 @@
 import discord
-from services.panels import branded_card, send_panel
-from services.product_catalog import (
-    get_product, product_heading, purchase_button, send_catalog_card, wrap_card,
-)
+from services.panels import send_panel
 from discord import app_commands
 from discord.ext import commands
 from discord.ui import View, Button
@@ -45,52 +42,25 @@ class SubscriptionSelect(discord.ui.Select):
             return await interaction.response.send_message("Выбирать подписку может только автор тикета.", ephemeral=True)
         if _topic_value(interaction.channel.topic, "theme") != "Покупка":
             return await interaction.response.send_message("Это не тикет покупки.", ephemeral=True)
-        product = get_product(_topic_value(interaction.channel.topic, "product"))
-        if product is None:
+        product = _topic_value(interaction.channel.topic, "product")
+        product = {"rust": "Rust", "robrun": "RobRun"}.get((product or "").casefold())
+        if not product:
             return await interaction.response.send_message("Не удалось определить продукт тикета. Обратитесь в поддержку.", ephemeral=True)
         duration = self.values[0]
         if duration not in SUBSCRIPTION_TERMS:
             return await interaction.response.send_message("Выберите срок из списка.", ephemeral=True)
         await interaction.response.defer(ephemeral=True)
         await interaction.channel.send(
-            f"🛍️ {interaction.user.mention}, вы выбрали **{product.name}** на срок **{duration}**.\n"
-            f"Купить подписку: [официальный сайт MeersProject]({product.url}).\n"
-            "При необходимости дождитесь ответа поддержки в этом тикете.",
-            view=PurchaseLinkView(product.name),
+            f"🛍️ {interaction.user.mention}, вы выбрали **{product}** на срок **{duration}**.\n"
+            "Дождитесь ответа поддержки в этом тикете.",
             allowed_mentions=discord.AllowedMentions(users=True, roles=False, everyone=False),
         )
         await interaction.followup.send("Срок подписки указан в тикете.", ephemeral=True)
-
-class PurchaseLinkView(View):
-    def __init__(self, product):
-        super().__init__(timeout=None)
-        catalog_product = get_product(product)
-        if catalog_product is not None:
-            self.add_item(purchase_button(catalog_product))
-
 
 class SubscriptionView(View):
     def __init__(self, product="Rust"):
         super().__init__(timeout=None)
         self.add_item(SubscriptionSelect(product))
-        catalog_product = get_product(product)
-        if catalog_product is not None:
-            # Select uses the first row; URL button sits on its own row.
-            self.add_item(purchase_button(catalog_product, row=1))
-
-def purchase_selection_panel(product):
-    """The same branded Components V2 layout inside a new purchase ticket."""
-    card = branded_card()
-    card.add_item(product_heading(product, f"## {product.name} — Покупка подписки"))
-    card.add_item(discord.ui.TextDisplay(
-        "Выберите подходящий срок в меню ниже. Поддержка увидит ваш выбор в тикете.\n\n"
-        "Для покупки используйте кнопку официального сайта MeersProject."
-    ))
-    card.add_item(discord.ui.Separator())
-    card.add_item(discord.ui.ActionRow(SubscriptionSelect(product.name)))
-    card.add_item(discord.ui.ActionRow(purchase_button(product)))
-    return wrap_card(card)
-
 
 class PartnershipModal(discord.ui.Modal, title="Заявка на сотрудничество"):
     project = discord.ui.TextInput(label="Название проекта / команды", max_length=100, placeholder="Название вашего проекта")
@@ -284,11 +254,11 @@ class ConfirmTicketButton(Button):
         embed.set_footer(text=f"ID тикета: #{number}")
         await channel.send(embed=embed, view=TicketControls())
         if data["theme"] == "Покупка":
-            product = get_product(data["product"])
-            if product is not None:
-                await send_catalog_card(channel, purchase_selection_panel(product), product)
-            else:
-                await channel.send("Не удалось определить продукт. Обратитесь к поддержке.")
+            await channel.send(embed=discord.Embed(
+                title="🛒 Выберите срок подписки",
+                description="Выберите подходящий срок в меню ниже. Поддержка увидит ваш выбор в тикете.\n\n⭐ **30 дней — выгодно!**",
+                color=0x8B5CF6,
+            ), view=SubscriptionView(data["product"]))
             await _notify_purchase(interaction.client, user, channel, data["theme"], data["product"])
         interaction.client.ticket_sessions.pop(user.id, None)
         await interaction.response.edit_message(content=f"✅ Тикет создан: {channel.mention}", embed=None, view=None)
