@@ -52,6 +52,7 @@ class MeersBot(commands.Bot):
             "cogs.reviews",
             "cogs.rust_workshop",
             "cogs.products",
+            "cogs.website",
         ):
             await self.load_extension(extension)
 
