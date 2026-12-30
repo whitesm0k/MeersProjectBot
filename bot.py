@@ -104,9 +104,11 @@ def make_catalog(client):
 
 
     def update_views(title, notes):
-        title = discord.utils.escape_markdown(" ".join(title.split()))
+        title = discord.utils.escape_mentions(discord.utils.escape_markdown(" ".join(title.split())))
         header = f"## New update {title}\n\n**Что было изменено:**\n"
         body = "\n".join("- " + discord.utils.escape_markdown(line) for line in notes.splitlines())
+        body = discord.utils.escape_mentions(body)
+        ping = "||@everyone||\n"
         # The website accepts 4000 characters before formatting. Split oversized posts.
         limit = 3900 - len(header.encode("utf-16-le")) // 2
         if limit < 100:
@@ -119,7 +121,8 @@ def make_catalog(client):
                 end = max(body.rfind("\n", 0, end), 0) or end
             part, body = body[:end], body[end:].lstrip("\n")
             card = branded_card()
-            card.add_item(discord.ui.TextDisplay(header + part))
+            card.add_item(discord.ui.TextDisplay(ping + header + part))
+            ping = ""
             if not body:
                 card.add_item(discord.ui.Separator())
                 card.add_item(discord.ui.TextDisplay(SIGNATURE))
@@ -127,9 +130,11 @@ def make_catalog(client):
 
 
     async def announce(channel, title, notes):
-        for view, _ in update_views(title, notes):
+        for index, (view, _) in enumerate(update_views(title, notes)):
+            mentions = discord.AllowedMentions.none()
+            mentions.everyone = index == 0
             with closing(discord.File(ASSETS / "crest.png")) as banner:
-                await channel.send(view=view, files=[banner], allowed_mentions=discord.AllowedMentions.none())
+                await channel.send(view=view, files=[banner], allowed_mentions=mentions)
 
     from services.storage import load_json, save_json
 
@@ -429,7 +434,7 @@ class MeersBot(commands.Bot):
         self.audit_guard = AuditGuard(self)
 
     async def setup_hook(self):
-        log.info("Meers recovery R2: start")
+        log.info("Meers recovery R3: start")
         for extension in (
             "cogs.tickets",
             "cogs.vacancies",
@@ -445,7 +450,7 @@ class MeersBot(commands.Bot):
 
         try:
             await self.add_cog(make_catalog(self))
-            log.info("Catalog recovery R2: OK")
+            log.info("Catalog recovery R3: OK")
         except Exception:
             log.exception("Каталог отключён. Продолжаю запуск остальных команд.")
 
