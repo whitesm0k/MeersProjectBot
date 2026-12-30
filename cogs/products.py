@@ -1,11 +1,6 @@
-# MeersProject Discord catalog
 """Independent price and status panels backed by the public site catalog."""
 import asyncio
-from contextlib import closing, ExitStack
-from io import BytesIO
-import json
-import re
-from PIL import Image, ImageDraw, ImageFont
+from contextlib import closing
 import logging
 import math
 import os
@@ -16,6 +11,7 @@ from discord.ext import commands, tasks
 from cogs.tickets import StartTicketButton
 from services.panels import branded_card, ASSETS
 from services.permissions import is_admin
+from services import product_updates
 from services.storage import load_json, save_json
 
 SITE = (os.getenv("MEERS_SITE_URL", "").strip() or "https://meersproject.xyz").rstrip("/")
@@ -23,94 +19,6 @@ TITLES = {"prices": "Цены и тарифы", "statuses": "Статусы пр
 COMMANDS = {"prices": "/прайс", "statuses": "/статусы"}
 STATE = "product_panels.json"
 log = logging.getLogger(__name__)
-
-
-
-def signature_file():
-    image = Image.new("RGBA", (1200, 82))
-    draw = ImageDraw.Draw(image)
-    font = ImageFont.truetype(str(ASSETS.parent / "fonts" / "DejaVuSans.ttf"), 36)
-    draw.text((1180, 40), SIGNATURE, font=font, anchor="rm", fill="#53ACFF",
-              stroke_width=1, stroke_fill="#174879")
-    buffer = BytesIO()
-    image.save(buffer, format="PNG")
-    buffer.seek(0)
-    return discord.File(buffer, filename="update_signature.png")
-
-
-SIGNATURE = "С уважением команда MeersProject"
-
-
-def entries(data):
-    result = {}
-    for product in data["products"]:
-        pid = product["id"]
-        versions = product.get("devblogs") or []
-        variants = {v["devblog"]: v for v in product.get("variants", [])}
-        for version in ["", *versions]:
-            item = variants.get(version, {}) if version else {}
-            notes = (item.get("releaseNotes", product.get("releaseNotes")) or "").strip()
-            date = item.get("lastUpdate", product.get("lastUpdate")) or ""
-            key = json.dumps([pid, version], ensure_ascii=False)
-            result[key] = [date, notes.replace("\r\n", "\n")]
-    return result
-
-
-def changes(data, previous, current):
-    for product in data["products"]:
-        pid = product["id"]
-        versions = product.get("devblogs") or []
-        game = product.get("game") or pid
-        title = product.get("name") or game
-        if game.casefold() not in title.casefold():
-            title = f"{game} · {title}"
-        groups = {}
-        for version in ["", *versions]:
-            key = json.dumps([pid, version], ensure_ascii=False)
-            date, notes = current[key]
-            if not notes or previous.get(key) == current[key]:
-                continue
-            groups.setdefault((date, notes), {})[version] = key
-        for (_, notes), group in groups.items():
-            labels = [v for v in group if v]
-            if not labels:
-                labels = versions
-            suffix = " · " + ", ".join(labels) if labels else ""
-            yield list(group.values()), title + suffix, notes
-
-
-def update_views(title, notes):
-    title = discord.utils.escape_markdown(" ".join(title.split()))
-    header = f"## NEW UPDATE {title}!\n\n**Что было изменено:**\n"
-    lines = [re.sub(r"^[-*•]\s+", "", line.strip()) for line in notes.splitlines() if line.strip()]
-    body = "\n".join("- " + discord.utils.escape_markdown(line) for line in lines)
-    # The website accepts 4000 characters before formatting. Split oversized posts.
-    limit = 3900 - len(header.encode("utf-16-le")) // 2
-    if limit < 100:
-        raise ValueError("Update title too long")
-    while body:
-        end = min(limit, len(body))
-        while len(body[:end].encode("utf-16-le")) // 2 > limit:
-            end -= 1
-        if end < len(body):
-            end = max(body.rfind("\n", 0, end), 0) or end
-        part, body = body[:end], body[end:].lstrip("\n")
-        card = branded_card()
-        card.add_item(discord.ui.TextDisplay(header + part))
-        if not body:
-            card.add_item(discord.ui.Separator())
-            card.add_item(discord.ui.MediaGallery().add_item(
-                media="attachment://update_signature.png", description=SIGNATURE))
-        yield discord.ui.LayoutView(timeout=None).add_item(card), not body
-
-
-async def announce(channel, title, notes):
-    for view, final in update_views(title, notes):
-        with ExitStack() as stack:
-            files = [stack.enter_context(closing(discord.File(ASSETS / "crest.png")))]
-            if final:
-                files.append(stack.enter_context(closing(signature_file())))
-            await channel.send(view=view, files=files, allowed_mentions=discord.AllowedMentions.none())
 
 
 def clean(value):
@@ -257,7 +165,7 @@ class ProductPanel(commands.Cog):
                 return await interaction.followup.send("Выберите отдельный канал для обновлений.", ephemeral=True)
             saved = settings.get("updates")
             try:
-                seen = saved["seen"] if saved else entries(await fetch_catalog())
+                seen = saved["seen"] if saved else product_updates.entries(await fetch_catalog())
                 if not seen:
                     raise ValueError("Empty catalog")
                 updated = dict(settings, updates=dict(channel=interaction.channel_id, seen=seen))
@@ -271,15 +179,15 @@ class ProductPanel(commands.Cog):
             ephemeral=True)
 
     async def post_updates(self, guild, target, data):
-        current = entries(data)
+        current = product_updates.entries(data)
         if not current:
             return
         seen = target["seen"]
-        for keys, title, notes in changes(data, seen, current):
+        for keys, title, notes in product_updates.changes(data, seen, current):
             channel = self.bot.get_channel(target["channel"]) or await self.bot.fetch_channel(target["channel"])
             if str(channel.guild.id) != guild:
                 return
-            await announce(channel, title, notes)
+            await product_updates.announce(channel, title, notes)
             for key in keys:
                 seen[key] = current[key]
             save_json(STATE, self.targets)
