@@ -29,14 +29,9 @@ logging.basicConfig(
 log = logging.getLogger("meersproject")
 
 def make_catalog(client):
-    # MeersProject Discord catalog
     """Independent price and status panels backed by the public site catalog."""
     import asyncio
-    from contextlib import closing, ExitStack
-    from io import BytesIO
-    import json
-    import re
-    from PIL import Image, ImageDraw, ImageFont
+    from contextlib import closing
     import logging
     import math
     import os
@@ -47,29 +42,20 @@ def make_catalog(client):
     from cogs.tickets import StartTicketButton
     from services.panels import branded_card, ASSETS
     from services.permissions import is_admin
-    from services.storage import load_json, save_json
+    """Track public What's New entries by product and published version."""
+    from collections import Counter
+    from contextlib import closing
+    import json
+    import re
 
-    SITE = (os.getenv("MEERS_SITE_URL", "").strip() or "https://meersproject.xyz").rstrip("/")
-    TITLES = {"prices": "Цены и тарифы", "statuses": "Статусы продуктов", "combined": "Статусы и цены"}
-    COMMANDS = {"prices": "/прайс", "statuses": "/статусы"}
-    STATE = "product_panels.json"
-    log = logging.getLogger(__name__)
+    import discord
+    from services.panels import ASSETS, branded_card
 
-
-
-    def signature_file():
-        image = Image.new("RGBA", (1200, 82))
-        draw = ImageDraw.Draw(image)
-        font = ImageFont.truetype(str(ASSETS.parent / "fonts" / "DejaVuSans.ttf"), 36)
-        draw.text((1180, 40), SIGNATURE, font=font, anchor="rm", fill="#53ACFF",
-                  stroke_width=1, stroke_fill="#174879")
-        buffer = BytesIO()
-        image.save(buffer, format="PNG")
-        buffer.seek(0)
-        return discord.File(buffer, filename="update_signature.png")
+    SIGNATURE = "_С уважением, команда **MeersProject**_"
 
 
-    SIGNATURE = "С уважением команда MeersProject"
+    def note_lines(text):
+        return [re.sub(r"^[-*•]\s+", "", line.strip()) for line in text.splitlines() if line.strip()]
 
 
     def entries(data):
@@ -91,30 +77,36 @@ def make_catalog(client):
         for product in data["products"]:
             pid = product["id"]
             versions = product.get("devblogs") or []
-            game = product.get("game") or pid
-            title = product.get("name") or game
-            if game.casefold() not in title.casefold():
-                title = f"{game} · {title}"
+            title = {"rust": "Rust", "robrun": "RobRun"}.get(pid.lower(), product.get("game") or pid)
             groups = {}
+            base = json.dumps([pid, ""], ensure_ascii=False)
             for version in ["", *versions]:
                 key = json.dumps([pid, version], ensure_ascii=False)
-                date, notes = current[key]
-                if not notes or previous.get(key) == current[key]:
+                notes = current[key][1]
+                # R1 stored [date, text]. Only the text identifies new entries.
+                old = previous.get(key, previous.get(base, ["", ""]))[1]
+                existing = Counter(note_lines(old))
+                added = []
+                for line in note_lines(notes):
+                    if existing[line]:
+                        existing[line] -= 1
+                    else:
+                        added.append(line)
+                if not added:
                     continue
-                groups.setdefault((date, notes), {})[version] = key
-            for (_, notes), group in groups.items():
+                groups.setdefault("\n".join(added), {})[version] = key
+            for notes, group in groups.items():
                 labels = [v for v in group if v]
                 if not labels:
                     labels = versions
-                suffix = " · " + ", ".join(labels) if labels else ""
+                suffix = " " + ", ".join(labels) if labels else ""
                 yield list(group.values()), title + suffix, notes
 
 
     def update_views(title, notes):
         title = discord.utils.escape_markdown(" ".join(title.split()))
-        header = f"## NEW UPDATE {title}!\n\n**Что было изменено:**\n"
-        lines = [re.sub(r"^[-*•]\s+", "", line.strip()) for line in notes.splitlines() if line.strip()]
-        body = "\n".join("- " + discord.utils.escape_markdown(line) for line in lines)
+        header = f"## New update {title}\n\n**Что было изменено:**\n"
+        body = "\n".join("- " + discord.utils.escape_markdown(line) for line in notes.splitlines())
         # The website accepts 4000 characters before formatting. Split oversized posts.
         limit = 3900 - len(header.encode("utf-16-le")) // 2
         if limit < 100:
@@ -130,18 +122,22 @@ def make_catalog(client):
             card.add_item(discord.ui.TextDisplay(header + part))
             if not body:
                 card.add_item(discord.ui.Separator())
-                card.add_item(discord.ui.MediaGallery().add_item(
-                    media="attachment://update_signature.png", description=SIGNATURE))
+                card.add_item(discord.ui.TextDisplay(SIGNATURE))
             yield discord.ui.LayoutView(timeout=None).add_item(card), not body
 
 
     async def announce(channel, title, notes):
-        for view, final in update_views(title, notes):
-            with ExitStack() as stack:
-                files = [stack.enter_context(closing(discord.File(ASSETS / "crest.png")))]
-                if final:
-                    files.append(stack.enter_context(closing(signature_file())))
-                await channel.send(view=view, files=files, allowed_mentions=discord.AllowedMentions.none())
+        for view, _ in update_views(title, notes):
+            with closing(discord.File(ASSETS / "crest.png")) as banner:
+                await channel.send(view=view, files=[banner], allowed_mentions=discord.AllowedMentions.none())
+
+    from services.storage import load_json, save_json
+
+    SITE = (os.getenv("MEERS_SITE_URL", "").strip() or "https://meersproject.xyz").rstrip("/")
+    TITLES = {"prices": "Цены и тарифы", "statuses": "Статусы продуктов", "combined": "Статусы и цены"}
+    COMMANDS = {"prices": "/прайс", "statuses": "/статусы"}
+    STATE = "product_panels.json"
+    log = logging.getLogger(__name__)
 
 
     def clean(value):
@@ -433,7 +429,7 @@ class MeersBot(commands.Bot):
         self.audit_guard = AuditGuard(self)
 
     async def setup_hook(self):
-        log.info("Meers recovery R1: start")
+        log.info("Meers recovery R2: start")
         for extension in (
             "cogs.tickets",
             "cogs.vacancies",
@@ -449,7 +445,7 @@ class MeersBot(commands.Bot):
 
         try:
             await self.add_cog(make_catalog(self))
-            log.info("Catalog recovery R1: OK")
+            log.info("Catalog recovery R2: OK")
         except Exception:
             log.exception("Каталог отключён. Продолжаю запуск остальных команд.")
 
